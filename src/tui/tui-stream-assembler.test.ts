@@ -225,4 +225,43 @@ describe("TuiStreamAssembler", () => {
 
     expect(finalText).toBe("OK");
   });
+
+  it("accumulates text blocks when they arrive separately across deltas with tool blocks in between", () => {
+    const assembler = new TuiStreamAssembler();
+
+    // Delta 1: Pre-tool commentary
+    const first = assembler.ingestDelta(
+      "run-separate-deltas",
+      {
+        role: "assistant",
+        content: [{ type: "text", text: "Making a small addition..." }],
+      },
+      false,
+    );
+    expect(first).toBe("Making a small addition...");
+
+    // Delta 2: Tool block arrives (previous text block not included)
+    const second = assembler.ingestDelta(
+      "run-separate-deltas",
+      {
+        role: "assistant",
+        content: [{ type: "tool_use", name: "edit", id: "tool_1", input: {} }],
+      },
+      false,
+    );
+    // No text change, should return null
+    expect(second).toBeNull();
+
+    // Delta 3: Post-tool notification (NEW text block, old one still not included)
+    const third = assembler.ingestDelta(
+      "run-separate-deltas",
+      {
+        role: "assistant",
+        content: [{ type: "text", text: "Core file update notification..." }],
+      },
+      false,
+    );
+    // Should accumulate both text blocks!
+    expect(third).toBe("Making a small addition...\nCore file update notification...");
+  });
 });

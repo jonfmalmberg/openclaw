@@ -117,8 +117,29 @@ export class TuiStreamAssembler {
         });
 
       if (!shouldPreserveBoundaryDroppedText) {
-        state.contentText = contentText;
-        state.contentBlocks = nextContentBlocks;
+        // Check if we should accumulate text blocks rather than replace them
+        // This handles the case where text blocks arrive separately across deltas
+        // with tool blocks in between (e.g., commentary → tool call → notification)
+        const hasNonTextBlocks = state.sawNonTextContentBlocks || sawNonTextContentBlocks;
+        const hasExistingContent = state.contentBlocks.length > 0;
+        const hasNewContent = nextContentBlocks.length > 0;
+
+        // Check if blocks are non-overlapping (completely different)
+        const noOverlap =
+          hasExistingContent &&
+          hasNewContent &&
+          !nextContentBlocks.some((block) => state.contentBlocks.includes(block)) &&
+          !state.contentBlocks.some((block) => nextContentBlocks.includes(block));
+
+        if (hasNonTextBlocks && noOverlap && opts?.protectBoundaryDrops === true) {
+          // Accumulate: append new blocks to existing ones
+          state.contentBlocks = [...state.contentBlocks, ...nextContentBlocks];
+          state.contentText = state.contentBlocks.join("\n");
+        } else {
+          // Replace: normal behavior (cumulative deltas or finalization)
+          state.contentText = contentText;
+          state.contentBlocks = nextContentBlocks;
+        }
       }
     }
     if (sawNonTextContentBlocks) {
